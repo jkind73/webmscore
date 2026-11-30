@@ -8,7 +8,9 @@ const REPO_ROOT = path.resolve(ROOT, '..')
 const WEBM_DIR = path.join(ROOT, 'node_modules/webmscore')
 const PDFJS_WORKER = path.join(ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')
 const SOUNDFONT_DIR = path.join(REPO_ROOT, 'share/sound')
+const RES_SOUNDFONT_DIR = path.join(ROOT, 'resources/soundfonts')
 const DEMOS_DIR = path.join(REPO_ROOT, 'demos')
+const RES_DEMOS_DIR = path.join(ROOT, 'resources/demos')
 const WEB_EXAMPLE_DIR = path.join(REPO_ROOT, 'web-example')
 
 function mimeType(filePath: string): string {
@@ -41,8 +43,10 @@ function repoAssetsPlugin(): Plugin {
         }
         if (url.startsWith('/soundfonts/')) {
           const sfName = decodeURIComponent(path.basename(url.slice('/soundfonts/'.length)))
-          const sfTarget = path.join(SOUNDFONT_DIR, sfName)
-          if (fs.existsSync(sfTarget) && fs.statSync(sfTarget).isFile()) {
+          const c1 = path.join(SOUNDFONT_DIR, sfName)
+          const c2 = path.join(RES_SOUNDFONT_DIR, sfName)
+          const sfTarget = fs.existsSync(c1) ? c1 : fs.existsSync(c2) ? c2 : null
+          if (sfTarget && fs.statSync(sfTarget).isFile()) {
             res.setHeader('Content-Type', 'application/octet-stream')
             fs.createReadStream(sfTarget).pipe(res)
             return
@@ -52,7 +56,14 @@ function repoAssetsPlugin(): Plugin {
           const name = path.basename(url.slice('/demos/'.length))
           const candidate1 = path.join(DEMOS_DIR, name)
           const candidate2 = path.join(WEB_EXAMPLE_DIR, name)
-          const target = fs.existsSync(candidate1) ? candidate1 : fs.existsSync(candidate2) ? candidate2 : null
+          const candidate3 = path.join(RES_DEMOS_DIR, name)
+          const target = fs.existsSync(candidate1)
+            ? candidate1
+            : fs.existsSync(candidate2)
+              ? candidate2
+              : fs.existsSync(candidate3)
+                ? candidate3
+                : null
           if (target) {
             res.setHeader('Content-Type', 'application/octet-stream')
             fs.createReadStream(target).pipe(res)

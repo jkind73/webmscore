@@ -45,6 +45,7 @@ function getUserDataPaths() {
 function resolveAssetPath(...parts: string[]): string | null {
   const candidates = [
     path.join(process.resourcesPath || '', 'assets', ...parts),
+    path.resolve(__dirname, '../resources', ...parts),
     path.resolve(__dirname, '../../..', ...parts),
     path.resolve(__dirname, '..', ...parts),
   ]

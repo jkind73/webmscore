@@ -9,15 +9,13 @@ files:
   - dist-electron/**/*
   - package.json
 extraResources:
-  - from: ../share/sound/FluidR3Mono_GM.sf3
+  - from: resources/soundfonts/FluidR3Mono_GM.sf3
     to: assets/soundfonts/FluidR3Mono_GM.sf3
-  - from: ../demos
+  - from: resources/demos
     to: assets/demos
     filter:
       - "*.mscz"
       - "*.mscx"
-  - from: ../web-example/Aequale_No_1.mscz
-    to: assets/demos/Aequale_No_1.mscz
 win:
   icon: build/icon.ico
   target:
@@ -28,13 +26,15 @@ win:
     - target: portable
       arch:
         - x64
-  artifactName: "SheetMusicDirect-Windows-${version}-${arch}-${target}.${ext}"
 nsis:
+  artifactName: "SheetMusicDirect-Windows-${version}-${arch}-Setup.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Sheet Music Direct
+portable:
+  artifactName: "SheetMusicDirect-Windows-${version}-${arch}-Portable.${ext}"
 fileAssociations:
   - ext: mscz
     name: MuseScore Compressed Score
