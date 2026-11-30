@@ -1,0 +1,56 @@
+appId: com.sheetmusicdirect.windows
+productName: Sheet Music Direct
+copyright: Copyright © 2026 Sheet Music Direct Windows Edition
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: ../share/sound/FluidR3Mono_GM.sf3
+    to: assets/soundfonts/FluidR3Mono_GM.sf3
+  - from: ../demos
+    to: assets/demos
+    filter:
+      - "*.mscz"
+      - "*.mscx"
+  - from: ../web-example/Aequale_No_1.mscz
+    to: assets/demos/Aequale_No_1.mscz
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+    - target: portable
+      arch:
+        - x64
+  artifactName: "SheetMusicDirect-Windows-${version}-${arch}-${target}.${ext}"
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Sheet Music Direct
+fileAssociations:
+  - ext: mscz
+    name: MuseScore Compressed Score
+    role: Viewer
+  - ext: mscx
+    name: MuseScore Score
+    role: Viewer
+  - ext: mxl
+    name: Compressed MusicXML Score
+    role: Viewer
+  - ext: musicxml
+    name: MusicXML Score
+    role: Viewer
+  - ext: mid
+    name: MIDI Musical Sequence
+    role: Viewer
+  - ext: pdf
+    name: Sheet Music PDF
+    role: Viewer
