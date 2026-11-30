@@ -38,6 +38,7 @@ import { openPdfSession, renderPdfPageDataUrl, type PdfSession } from './engine/
 import { TitleBar } from './components/TitleBar'
 import { Sidebar } from './components/Sidebar'
 import { CatalogView } from './components/CatalogView'
+import { OnlineStoreView } from './components/OnlineStoreView'
 import { LibraryView } from './components/LibraryView'
 import { SetListsView } from './components/SetListsView'
 import { ScoreViewer } from './components/ScoreViewer'
@@ -971,11 +972,17 @@ export const App: React.FC = () => {
       void ingestRawFiles([{ name: file.name, ext: file.ext, data: new Uint8Array(file.data) }], 'imported')
     })
 
+    const offStoreDownload = window.desktopAPI.onStoreDownloadedFile((file) => {
+      showToast(`Captured download "${file.name}" into your library!`)
+      void ingestRawFiles([{ name: file.name, ext: file.ext, data: new Uint8Array(file.data) }], 'cloud')
+    })
+
     return () => {
       offMenu()
       offExt()
+      offStoreDownload()
     }
-  }, [activeScore, handleTogglePlay, handleStop, handleExport, handleApplyCustomSettings, ingestRawFiles])
+  }, [activeScore, handleTogglePlay, handleStop, handleExport, handleApplyCustomSettings, ingestRawFiles, showToast])
 
   const tracks: AudioTrackState[] = useMemo(() => {
     if (!activeScore) return []
@@ -1092,6 +1099,12 @@ export const App: React.FC = () => {
               onToggleWishlist={(id) => toggleScoreFlag(id, 'isWishlisted')}
               onToggleOffline={(id) => toggleScoreFlag(id, 'isDownloadedOffline')}
               onAddToSetList={handleAddToSetList}
+            />
+          )}
+
+          {section === 'store' && (
+            <OnlineStoreView
+              suspended={importModal.open || settingsOpen || performanceActive}
             />
           )}
 

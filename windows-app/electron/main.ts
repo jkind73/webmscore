@@ -1,7 +1,20 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  powerSaveBlocker,
+  session,
+  shell,
+  WebContentsView,
+} from 'electron'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+
+const SMD_PARTITION = 'persist:sheetmusicdirect'
+const SMD_HOME_URL = 'https://www.sheetmusicdirect.com/app'
 
 const SCORE_EXTENSIONS = [
   'mscz', 'mscx', 'mxl', 'musicxml', 'xml',
@@ -11,6 +24,9 @@ const SCORE_EXTENSIONS = [
 ]
 
 let mainWindow: BrowserWindow | null = null
+let storeView: WebContentsView | null = null
+let storeViewAttached = false
+let storeDownloadHooked = false
 let wakeLockId: number | null = null
 let pendingExternalFiles: string[] = []
 
@@ -418,5 +434,157 @@ function registerIpcHandlers() {
       { provider: 'Sheet Music Folder', path: path.join(home, 'Documents', 'Sheet Music') },
     ]
     return candidates.filter((c) => fs.existsSync(c.path))
+  })
+
+  async function getStoreStatusPayload() {
+    const smdSession = session.fromPartition(SMD_PARTITION)
+    const cookies = await smdSession.cookies.get({ domain: 'sheetmusicdirect.com' })
+    const wc = storeView?.webContents
+    return {
+      url: wc ? wc.getURL() || SMD_HOME_URL : SMD_HOME_URL,
+      title: wc ? wc.getTitle() || 'Sheet Music Direct' : 'Sheet Music Direct',
+      canGoBack: wc ? wc.navigationHistory.canGoBack() : false,
+      canGoForward: wc ? wc.navigationHistory.canGoForward() : false,
+      hasSessionCookies: cookies.some((c) =>
+        /auth|session|token|identity|pass|\.aspnet/i.test(c.name),
+      ) || cookies.length > 3,
+    }
+  }
+
+  function ensureStoreView() {
+    if (storeView) return storeView
+    const smdSession = session.fromPartition(SMD_PARTITION)
+
+    if (!storeDownloadHooked) {
+      storeDownloadHooked = true
+      smdSession.on('will-download', (_event, item) => {
+        const rawName = item.getFilename() || 'SheetMusicDirect_Download.pdf'
+        const ext = path.extname(rawName).slice(1).toLowerCase()
+        if (!SCORE_EXTENSIONS.includes(ext)) return
+
+        const { scoresDir } = getUserDataPaths()
+        const tmpPath = path.join(scoresDir, `dl-${Date.now()}-${path.basename(rawName)}`)
+        item.setSavePath(tmpPath)
+
+        item.once('done', (_doneEvt, state) => {
+          if (state === 'completed' && fs.existsSync(tmpPath)) {
+            try {
+              const data = new Uint8Array(fs.readFileSync(tmpPath))
+              fs.unlinkSync(tmpPath)
+              mainWindow?.webContents.send('store:downloadedFile', {
+                name: rawName,
+                path: tmpPath,
+                ext,
+                data,
+              })
+            } catch (err) {
+              console.error('Failed capturing Sheet Music Direct download:', err)
+            }
+          }
+        })
+      })
+    }
+
+    storeView = new WebContentsView({
+      webPreferences: {
+        partition: SMD_PARTITION,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    })
+
+    const emitStatus = async () => {
+      try {
+        const status = await getStoreStatusPayload()
+        mainWindow?.webContents.send('store:status', status)
+      } catch {
+        // ignore if closing
+      }
+    }
+
+    storeView.webContents.on('did-navigate', () => void emitStatus())
+    storeView.webContents.on('did-navigate-in-page', () => void emitStatus())
+    storeView.webContents.on('page-title-updated', () => void emitStatus())
+    storeView.webContents.on('did-finish-load', () => void emitStatus())
+
+    storeView.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.includes('sheetmusicdirect.com') || url.includes('halleonard.com')) {
+        void storeView?.webContents.loadURL(url)
+      } else {
+        void shell.openExternal(url)
+      }
+      return { action: 'deny' }
+    })
+
+    return storeView
+  }
+
+  ipcMain.handle('store:attach', async (_evt, bounds: Electron.Rectangle, url?: string) => {
+    if (!mainWindow) return getStoreStatusPayload()
+    const view = ensureStoreView()
+    if (!storeViewAttached) {
+      mainWindow.contentView.addChildView(view)
+      storeViewAttached = true
+    }
+    view.setBounds({
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.max(100, Math.round(bounds.width)),
+      height: Math.max(100, Math.round(bounds.height)),
+    })
+    const currentUrl = view.webContents.getURL()
+    if (url && url !== currentUrl) {
+      await view.webContents.loadURL(url)
+    } else if (!currentUrl) {
+      await view.webContents.loadURL(SMD_HOME_URL)
+    }
+    return getStoreStatusPayload()
+  })
+
+  ipcMain.handle('store:setBounds', async (_evt, bounds: Electron.Rectangle) => {
+    if (!storeView || !storeViewAttached) return
+    storeView.setBounds({
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.max(100, Math.round(bounds.width)),
+      height: Math.max(100, Math.round(bounds.height)),
+    })
+  })
+
+  ipcMain.handle('store:detach', async () => {
+    if (mainWindow && storeView && storeViewAttached) {
+      mainWindow.contentView.removeChildView(storeView)
+      storeViewAttached = false
+    }
+  })
+
+  ipcMain.handle('store:navigate', async (_evt, url: string) => {
+    const view = ensureStoreView()
+    await view.webContents.loadURL(url)
+  })
+
+  ipcMain.handle('store:goBack', async () => {
+    if (storeView?.webContents.navigationHistory.canGoBack()) {
+      storeView.webContents.navigationHistory.goBack()
+    }
+  })
+
+  ipcMain.handle('store:goForward', async () => {
+    if (storeView?.webContents.navigationHistory.canGoForward()) {
+      storeView.webContents.navigationHistory.goForward()
+    }
+  })
+
+  ipcMain.handle('store:reload', async () => {
+    storeView?.webContents.reload()
+  })
+
+  ipcMain.handle('store:getStatus', async () => getStoreStatusPayload())
+
+  ipcMain.handle('store:signOut', async () => {
+    const smdSession = session.fromPartition(SMD_PARTITION)
+    await smdSession.clearStorageData()
+    await storeView?.webContents.loadURL('https://www.sheetmusicdirect.com/en-US/Account/Login')
   })
 }

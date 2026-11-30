@@ -10,6 +10,7 @@ import {
   Music,
   Settings,
   Footprints,
+  Globe,
 } from 'lucide-react'
 import type { LibrarySection, ScoreItem, SetList } from '../types'
 
@@ -52,6 +53,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <Compass size={17} />
           <span>PASS Catalog</span>
           <span className="nav-badge">{counts.all}</span>
+        </button>
+        <button
+          className={`nav-item ${section === 'store' ? 'active' : ''}`}
+          onClick={() => onNavigate('store')}
+        >
+          <Globe size={17} />
+          <span>Online Store &amp; Login</span>
         </button>
       </div>
 

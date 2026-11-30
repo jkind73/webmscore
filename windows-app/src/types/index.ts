@@ -7,6 +7,7 @@ export type PaperTheme = 'white' | 'ivory' | 'night'
 
 export type LibrarySection =
   | 'catalog'
+  | 'store'
   | 'library'
   | 'favorites'
   | 'wishlist'
